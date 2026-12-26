@@ -5,6 +5,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -34,6 +35,8 @@ public class ClientKick {
     private static int frame;
     private static int drawnFrame = -1;
     private static int loweredFrame = -1;
+    /** игроки, которым сейчас отключены модели ресурспака */
+    private static final Map<Integer, Entity> LOCKED = new HashMap<>();
 
     @Mod.EventBusSubscriber(modid = LegKick.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static class Keys {
@@ -98,7 +101,21 @@ public class ClientKick {
 
     @SubscribeEvent
     public static void renderTick(TickEvent.RenderTickEvent e) {
-        if (e.phase == TickEvent.Phase.START) frame++;
+        if (e.phase != TickEvent.Phase.START) return;
+        frame++;
+        Minecraft mc = Minecraft.getInstance();
+        LOCKED.entrySet().removeIf(entry -> {
+            if (Config.PACK_OFF.get() && mc.level != null && pose(entry.getKey()) >= 0) return false;
+            EmfCompat.unlock(entry.getValue());
+            return true;
+        });
+        if (mc.level == null || mc.player == null || !Config.PACK_OFF.get()) return;
+        for (Entity player : mc.level.players()) {
+            if (!LOCKED.containsKey(player.getId()) && pose(player.getId()) >= 0) {
+                EmfCompat.lock(player);
+                LOCKED.put(player.getId(), player);
+            }
+        }
     }
 
     /** вид от 1 лица: рисуем ногу и плавно убираем руки с предметом (и оружие TACZ) */

@@ -158,7 +158,11 @@ public class ServerKick {
         }
         setOpen(p, level, pos, s, !open);
         if (b instanceof DoorBlock && Config.DOUBLE_DOORS.get()) openSecondDoor(p, level, pos, s, !open);
-        play(level, Vec3.atCenterOf(pos), Config.SND_WOOD.get(), Config.VOL_WOOD.get(), Config.PIT_WOOD.get());
+        if (isMetal(s)) { // сюда железо попадает только при закрытии
+            play(level, Vec3.atCenterOf(pos), Config.SND_IRON_CLOSE.get(), Config.VOL_IRON_CLOSE.get(), Config.PIT_IRON_CLOSE.get());
+        } else {
+            play(level, Vec3.atCenterOf(pos), Config.SND_WOOD.get(), Config.VOL_WOOD.get(), Config.PIT_WOOD.get());
+        }
         return true;
     }
 

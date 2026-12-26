@@ -60,7 +60,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> implements KickPo
             }
         }
         leg.xScale = scale;
-        leg.yScale = scale;
+        leg.yScale = t >= 0 ? scale * Config.LEG_LENGTH.get().floatValue() : 1;
         leg.zScale = scale;
         model.rightPants.copyFrom(leg);
     }

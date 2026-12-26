@@ -23,6 +23,9 @@ public class SettingsScreen extends Screen {
             {"Зомби ломает дверь", "entity.zombie.break_wooden_door"},
             {"Зомби стучит в дверь", "entity.zombie.attack_wooden_door"},
             {"Зомби бьёт по железу", "entity.zombie.attack_iron_door"},
+            {"Жел. дверь: закрытие", "block.iron_door.close"},
+            {"Жел. люк: закрытие", "block.iron_trapdoor.close"},
+            {"Жел. дверь: открытие", "block.iron_door.open"},
             {"Наковальня: износ", "block.anvil.use"},
             {"Наковальня: удар", "block.anvil.land"},
             {"Наковальня: разбита", "block.anvil.destroy"},
@@ -76,6 +79,7 @@ public class SettingsScreen extends Screen {
             number(0, "Крен", Config.FP_ROLL, -45, 45, 1);
             number(0, "Размер", Config.FP_SCALE, 0.4, 2.5, 0.02);
             number(0, "Размах удара", Config.FP_SWING, 0.2, 2, 0.05);
+            number(0, "Длина ноги", Config.LEG_LENGTH, 0.5, 2, 0.05);
             row = 0;
             toggle(1, "Нога в 1 лице", Config.FP_LEG);
             cycle(1, "Прятать внизу", Config.HIDE_DOWN, new String[]{"авто", "да", "нет"});
@@ -92,6 +96,7 @@ public class SettingsScreen extends Screen {
             number(0, "Размер ноги", Config.TP_SCALE, 0.5, 2, 0.05);
             row = 0;
             integer(1, "Длит. анимации", Config.DURATION, 6, 30);
+            toggle(1, "Пак выкл. в ударе", Config.PACK_OFF);
             toggle(1, "Опорная стоит", Config.TP_STAND);
             toggle(1, "Полоска КД", Config.COOLDOWN_BAR);
             toggle(1, "Кнопка в паузе", Config.PAUSE_BUTTON);
@@ -126,6 +131,7 @@ public class SettingsScreen extends Screen {
             sound("Дерево", Config.SND_WOOD, Config.VOL_WOOD, Config.PIT_WOOD);
             sound("Трещина", Config.SND_IRON, Config.VOL_IRON, Config.PIT_IRON);
             sound("Выбита", Config.SND_IRON_BREAK, Config.VOL_IRON_BREAK, Config.PIT_IRON_BREAK);
+            sound("Закрытие", Config.SND_IRON_CLOSE, Config.VOL_IRON_CLOSE, Config.PIT_IRON_CLOSE);
         }
         addRenderableWidget(Button.builder(Component.literal("Сброс вкладки"), x -> {
             resets.forEach(Runnable::run);
@@ -146,7 +152,7 @@ public class SettingsScreen extends Screen {
     }
 
     private int nextY() {
-        return 40 + row++ * 21;
+        return 40 + row++ * (tab == 0 ? 20 : 21);
     }
 
     private void number(int col, String name, ForgeConfigSpec.DoubleValue value, double min, double max, double step) {

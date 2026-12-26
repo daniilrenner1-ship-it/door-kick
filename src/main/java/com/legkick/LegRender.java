@@ -3,9 +3,12 @@ package com.legkick;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -21,14 +24,20 @@ import net.minecraft.world.item.ItemStack;
 public class LegRender {
     private static ModelPart leg, pants, innerArmor, outerArmor;
 
+    /** строим ногу сами: модель из игры ресурспаки (Fresh Animations) режут на части */
+    private static ModelPart cube(int u, int v, float grow, int texHeight) {
+        MeshDefinition mesh = new MeshDefinition();
+        mesh.getRoot().addOrReplaceChild("leg", CubeListBuilder.create().texOffs(u, v)
+                .addBox(-2F, 0F, -2F, 4F, 12F, 4F, new CubeDeformation(grow)), PartPose.ZERO);
+        return LayerDefinition.create(mesh, 64, texHeight).bakeRoot().getChild("leg");
+    }
+
     private static void load() {
         if (leg != null) return;
-        var models = Minecraft.getInstance().getEntityModels();
-        ModelPart player = models.bakeLayer(ModelLayers.PLAYER);
-        leg = player.getChild("right_leg");
-        pants = player.getChild("right_pants");
-        innerArmor = models.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR).getChild("right_leg");
-        outerArmor = models.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR).getChild("right_leg");
+        leg = cube(0, 16, 0F, 64);
+        pants = cube(0, 32, 0.25F, 64);
+        innerArmor = cube(0, 16, 0.4F, 32);
+        outerArmor = cube(0, 16, 0.9F, 32);
     }
 
     // ключевые кадры: x, y, z, поворот X, Y, Z
@@ -76,7 +85,7 @@ public class LegRender {
         pose.mulPose(Axis.YP.rotationDegrees(f[4]));
         pose.mulPose(Axis.ZP.rotationDegrees(f[5] + Config.FP_ROLL.get().floatValue()));
         pose.mulPose(Axis.YP.rotationDegrees(180F)); // коленом вверх
-        pose.scale(scale, scale, scale);
+        pose.scale(scale, scale * Config.LEG_LENGTH.get().floatValue(), scale);
 
         ResourceLocation skin = p.getSkinTextureLocation();
         draw(leg, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(skin)), light, 0xFFFFFF);
