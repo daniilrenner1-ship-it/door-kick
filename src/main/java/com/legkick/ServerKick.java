@@ -50,7 +50,7 @@ public class ServerKick {
         // запас в 2 тика на задержку сети
         if (last != null && now - last < Config.COOLDOWN.get() - 2) return;
         LAST.put(p.getUUID(), now);
-        PENDING.put(p.getUUID(), 4); // нога долетает через 4 тика
+        PENDING.put(p.getUUID(), Config.HIT_DELAY.get()); // пока нога долетает
         Net.showKick(p);
     }
 
@@ -90,39 +90,38 @@ public class ServerKick {
         BlockHitResult block = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         double best = block.getType() == HitResult.Type.MISS ? range * range : eye.distanceToSqr(block.getLocation());
 
-        LivingEntity target = null;
-        AABB area = p.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
+        List<LivingEntity> found = new ArrayList<>();
+        AABB area = p.getBoundingBox().expandTowards(look.scale(range)).inflate(2.0);
         for (Entity en : level.getEntities(p, area, x -> x instanceof LivingEntity && x.isAlive() && !x.isSpectator())) {
-            AABB box = en.getBoundingBox().inflate(0.4);
+            AABB box = en.getBoundingBox().inflate(Config.HIT_WIDTH.get());
             Optional<Vec3> hit = box.clip(eye, end);
             if (box.contains(eye)) hit = Optional.of(eye);
-            if (hit.isPresent() && eye.distanceToSqr(hit.get()) <= best) {
-                best = eye.distanceToSqr(hit.get());
-                target = (LivingEntity) en;
-            }
+            if (hit.isPresent() && eye.distanceToSqr(hit.get()) <= best) found.add((LivingEntity) en);
         }
+        found.sort(Comparator.comparingDouble(en -> en.distanceToSqr(p)));
+        p.causeFoodExhaustion(Config.HUNGER.get().floatValue());
 
-        if (target != null) {
-            hitEntity(p, target, look);
-        } else if (block.getType() != HitResult.Type.MISS) {
-            if (!hitBlock(p, level, block.getBlockPos())) play(level, p.position(), Config.SND_MISS.get(), Config.VOL_MISS.get());
-        } else {
-            play(level, p.position(), Config.SND_MISS.get(), Config.VOL_MISS.get());
+        if (!found.isEmpty()) {
+            // по умолчанию только одна, самая ближняя цель
+            for (int i = 0; i < Math.min(found.size(), Config.TARGETS.get()); i++) hitEntity(p, found.get(i), look);
+        } else if (block.getType() == HitResult.Type.MISS || !hitBlock(p, level, block.getBlockPos())) {
+            play(level, p.position(), Config.SND_MISS.get(), Config.VOL_MISS.get(), Config.PIT_MISS.get());
         }
     }
 
     private static void hitEntity(ServerPlayer p, LivingEntity t, Vec3 look) {
         if (t instanceof Player other && !p.canHarmPlayer(other)) return;
-        if (!t.hurt(p.damageSources().playerAttack(p), Config.DAMAGE.get().floatValue())) return;
+        double damage = Config.DAMAGE.get() * (p.onGround() ? 1.0 : Config.AIR_MULT.get());
+        if (!t.hurt(p.damageSources().playerAttack(p), (float) damage)) return;
         Vec3 flat = new Vec3(look.x, 0, look.z);
         if (flat.lengthSqr() < 1.0E-4) flat = Vec3.directionFromRotation(0, p.getYRot());
         flat = flat.normalize();
         double resist = Math.max(0, 1.0 - t.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
-        double k = Config.KNOCKBACK.get() * resist;
+        double k = Config.KNOCKBACK.get() * resist * (p.isSprinting() ? Config.SPRINT_MULT.get() : 1.0);
         t.setDeltaMovement(flat.x * k, Config.LIFT.get() * resist, flat.z * k);
         t.hasImpulse = true;
         t.hurtMarked = true; // отправить новую скорость клиентам
-        play(p.serverLevel(), t.position(), Config.SND_HIT.get(), Config.VOL_HIT.get());
+        play(p.serverLevel(), t.position(), Config.SND_HIT.get(), Config.VOL_HIT.get(), Config.PIT_HIT.get());
     }
 
     private static boolean isMetal(BlockState s) {
@@ -136,6 +135,9 @@ public class ServerKick {
         Block b = s.getBlock();
         if (!(b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock)) return false;
         if (!p.mayBuild() || !level.mayInteract(p, pos)) return false;
+        if (b instanceof DoorBlock && !Config.DOORS.get()) return false;
+        if (b instanceof TrapDoorBlock && !Config.TRAPDOORS.get()) return false;
+        if (b instanceof FenceGateBlock && !Config.GATES.get()) return false;
         if (b instanceof DoorBlock && s.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {
             pos = pos.below();
             s = level.getBlockState(pos);
@@ -145,6 +147,7 @@ public class ServerKick {
         if (open && !Config.CLOSE_DOORS.get()) return false;
 
         if (isMetal(s) && !open) {
+            if (!Config.IRON.get()) return false;
             damageMetal(p, level, pos, s);
             return true;
         }
@@ -155,7 +158,7 @@ public class ServerKick {
         }
         setOpen(p, level, pos, s, !open);
         if (b instanceof DoorBlock && Config.DOUBLE_DOORS.get()) openSecondDoor(p, level, pos, s, !open);
-        play(level, Vec3.atCenterOf(pos), Config.SND_WOOD.get(), Config.VOL_WOOD.get());
+        play(level, Vec3.atCenterOf(pos), Config.SND_WOOD.get(), Config.VOL_WOOD.get(), Config.PIT_WOOD.get());
         return true;
     }
 
@@ -190,12 +193,12 @@ public class ServerKick {
         if (d.hits >= need) {
             DAMAGED.remove(key);
             showCracks(level, pos, d.id, -1);
-            play(level, Vec3.atCenterOf(pos), Config.SND_IRON_BREAK.get(), Config.VOL_IRON_BREAK.get());
+            play(level, Vec3.atCenterOf(pos), Config.SND_IRON_BREAK.get(), Config.VOL_IRON_BREAK.get(), Config.PIT_IRON_BREAK.get());
             if (Config.IRON_DESTROY.get()) level.destroyBlock(pos, !p.isCreative(), p);
             else setOpen(p, level, pos, s, true);
         } else {
             showCracks(level, pos, d.id, stage(d.hits, need));
-            play(level, Vec3.atCenterOf(pos), Config.SND_IRON.get(), Config.VOL_IRON.get());
+            play(level, Vec3.atCenterOf(pos), Config.SND_IRON.get(), Config.VOL_IRON.get(), Config.PIT_IRON.get());
         }
     }
 
@@ -204,9 +207,16 @@ public class ServerKick {
     }
 
     private static void showCracks(ServerLevel level, BlockPos pos, int id, int stage) {
-        level.destroyBlockProgress(id, pos, stage);
-        boolean door = level.getBlockState(pos).getBlock() instanceof DoorBlock;
-        if (door || stage < 0) level.destroyBlockProgress(id - 1, pos.above(), stage);
+        BlockState s = level.getBlockState(pos);
+        if (stage < 0) {
+            level.destroyBlockProgress(id, pos, -1);
+            level.destroyBlockProgress(id - 1, pos.above(), -1);
+        } else if (s.getBlock() instanceof DoorBlock) {
+            level.destroyBlockProgress(id - 1, pos.above(), stage);
+            level.destroyBlockProgress(id, pos, Config.CRACK_TOP.get() ? -1 : stage);
+        } else {
+            level.destroyBlockProgress(id, pos, stage);
+        }
     }
 
     /** игра сама стирает трещины через 20 секунд, поэтому присылаем их повторно */
@@ -233,10 +243,10 @@ public class ServerKick {
         }
     }
 
-    private static void play(ServerLevel level, Vec3 at, String id, double volume) {
+    private static void play(ServerLevel level, Vec3 at, String id, double volume, double tone) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         if (rl == null || volume <= 0) return;
-        float pitch = 0.9F + level.random.nextFloat() * 0.2F;
+        float pitch = (float) tone * (0.95F + level.random.nextFloat() * 0.1F);
         level.playSound(null, at.x, at.y, at.z, SoundEvent.createVariableRangeEvent(rl), SoundSource.PLAYERS, (float) volume, pitch);
     }
 }

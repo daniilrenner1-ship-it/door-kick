@@ -6,7 +6,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.event.*;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -50,20 +56,22 @@ public class ClientKick {
         return t >= 1 ? -1 : Math.max(0, t);
     }
 
-    private static float smooth(float x) {
+    public static float smooth(float x) {
         x = Mth.clamp(x, 0, 1);
         return x * x * (3 - 2 * x);
     }
 
-    /** насколько нога выпрямлена: быстрый выброс, короткая задержка, плавный возврат */
-    public static float extension(int entityId) {
+    /** фаза удара 0..1 или -1; в настройках нога застывает в вытянутом положении */
+    public static float pose(int entityId) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof SettingsScreen s && s.previewLeg() && mc.player != null && mc.player.getId() == entityId) return 1;
-        float t = time(entityId);
-        if (t < 0) return 0;
-        if (t < 0.35F) return smooth(t / 0.35F);
-        if (t < 0.55F) return 1;
-        return 1 - smooth((t - 0.55F) / 0.45F);
+        if (mc.screen instanceof SettingsScreen s && s.previewLeg() && mc.player != null && mc.player.getId() == entityId) return 0.35F;
+        return time(entityId);
+    }
+
+    private static boolean hideBecauseLookingDown(LocalPlayer p) {
+        int mode = Config.HIDE_DOWN.get();
+        boolean on = mode == 1 || (mode == 0 && ModList.get().isLoaded("firstperson"));
+        return on && p.getXRot() > Config.DOWN_PITCH.get();
     }
 
     @SubscribeEvent
@@ -98,17 +106,19 @@ public class ClientKick {
     public static void hand(RenderHandEvent e) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
-        float ext = extension(p.getId());
-        if (ext > 0.001F && drawnFrame != frame) {
+        float phase = pose(p.getId());
+        if (phase >= 0 && drawnFrame != frame) {
             drawnFrame = frame;
-            LegRender.render(p, e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), ext);
+            if (Config.FP_LEG.get() && !hideBecauseLookingDown(p)) {
+                LegRender.render(p, e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), phase);
+            }
         }
         float t = time(p.getId());
         if (t >= 0 && Config.HIDE_HANDS.get() && loweredFrame != frame) {
             // матрица общая для обеих рук, поэтому сдвигаем один раз за кадр
             loweredFrame = frame;
             float down = smooth(t / 0.25F) * smooth((1 - t) / 0.4F);
-            e.getPoseStack().translate(0, -0.9F * down, 0);
+            e.getPoseStack().translate(0, -Config.LOWER.get().floatValue() * down, 0);
         }
     }
 
@@ -131,5 +141,26 @@ public class ClientKick {
             float wave = Mth.sin((t - 0.3F) / 0.4F * Mth.PI);
             e.setPitch(e.getPitch() + (float) (wave * Config.SHAKE.get()));
         }
+    }
+
+    /** кнопка настроек в меню паузы */
+    @SubscribeEvent
+    public static void pauseButton(ScreenEvent.Init.Post e) {
+        if (e.getScreen() instanceof PauseScreen screen && Config.PAUSE_BUTTON.get()) {
+            e.addListener(Button.builder(Component.literal("Удар ногой"),
+                    b -> Minecraft.getInstance().setScreen(new SettingsScreen(screen))).bounds(5, 5, 90, 20).build());
+        }
+    }
+
+    /** полоска перезарядки под прицелом */
+    @SubscribeEvent
+    public static void overlay(RenderGuiOverlayEvent.Post e) {
+        if (cooldown <= 0 || !Config.COOLDOWN_BAR.get() || e.getOverlay() != VanillaGuiOverlay.CROSSHAIR.type()) return;
+        GuiGraphics g = e.getGuiGraphics();
+        int x = e.getWindow().getGuiScaledWidth() / 2 - 8;
+        int y = e.getWindow().getGuiScaledHeight() / 2 + 14;
+        float ready = 1 - Mth.clamp(cooldown / (float) Math.max(1, Config.COOLDOWN.get()), 0, 1);
+        g.fill(x, y, x + 16, y + 2, 0x80000000);
+        g.fill(x, y, x + (int) (16 * ready), y + 2, 0xFFFFFFFF);
     }
 }

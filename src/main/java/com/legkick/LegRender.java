@@ -31,20 +31,51 @@ public class LegRender {
         outerArmor = models.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR).getChild("right_leg");
     }
 
-    public static void render(AbstractClientPlayer p, PoseStack pose, MultiBufferSource buffers, int light, float ext) {
+    // ключевые кадры: x, y, z, поворот X, Y, Z
+    private static final float[] START = {0.27F, -0.46F, -0.15F, -144F, 17F, -12F};
+    private static final float[] HIT = {0.08F, -0.28F, -0.45F, -82F, 5F, -4F};
+    private static final float[] END = {0.27F, -0.52F, -0.15F, -144F, 17F, -12F};
+
+    /** замах из-под камеры -> выброс -> короткий толчок -> возврат */
+    private static float[] frame(float t) {
+        float swing = Config.FP_SWING.get().floatValue();
+        float[] out = new float[6];
+        float push = 0;
+        float[] from = START;
+        float k = 1; // 1 = точка удара
+        if (t < 0.35F) {
+            float s = 1 - t / 0.35F;
+            k = 1 - s * s * s;
+        } else if (t < 0.48F) {
+            push = Mth.sin((t - 0.35F) / 0.13F * Mth.PI) * 0.04F * swing;
+        } else {
+            float s = (t - 0.48F) / 0.52F;
+            from = END;
+            k = 1 - s * s;
+        }
+        for (int i = 0; i < 6; i++) out[i] = HIT[i] + (from[i] - HIT[i]) * (1 - k) * swing;
+        out[1] += push * 0.3F;
+        out[2] -= push * 1.5F;
+        out[3] -= push * 40F;
+        // плавно выезжает и уезжает за край экрана
+        out[1] -= 0.6F * (1 - ClientKick.smooth(t / 0.15F)) + 0.6F * (1 - ClientKick.smooth((1 - t) / 0.2F));
+        return out;
+    }
+
+    public static void render(AbstractClientPlayer p, PoseStack pose, MultiBufferSource buffers, int light, float t) {
         if (p.isInvisible()) return;
         load();
-        float x = Config.LEG_X.get().floatValue();
-        float y = Mth.lerp(ext, -1.25F, Config.LEG_Y.get().floatValue());
-        float z = Mth.lerp(ext, 0.25F, Config.LEG_Z.get().floatValue());
-        float angle = Mth.lerp(ext, -40F, Config.LEG_ANGLE.get().floatValue());
-        float scale = Config.LEG_SCALE.get().floatValue();
+        float[] f = frame(t);
+        float scale = Config.FP_SCALE.get().floatValue();
 
         pose.pushPose();
-        pose.translate(x, y, z);
-        pose.mulPose(Axis.YP.rotationDegrees(Config.LEG_YAW.get().floatValue()));
-        pose.mulPose(Axis.XP.rotationDegrees(-90F + angle)); // ступнёй вперёд
-        pose.mulPose(Axis.YP.rotationDegrees(180F));         // коленом вверх
+        if (!Config.FP_BOB.get()) pose.setIdentity(); // убираем качание камеры при ходьбе
+        pose.translate(f[0] + Config.FP_X.get(), f[1] + Config.FP_Y.get(), f[2] + Config.FP_Z.get());
+        pose.mulPose(Axis.YP.rotationDegrees(Config.FP_YAW.get().floatValue()));
+        pose.mulPose(Axis.XP.rotationDegrees(f[3] + Config.FP_ANGLE.get().floatValue()));
+        pose.mulPose(Axis.YP.rotationDegrees(f[4]));
+        pose.mulPose(Axis.ZP.rotationDegrees(f[5] + Config.FP_ROLL.get().floatValue()));
+        pose.mulPose(Axis.YP.rotationDegrees(180F)); // коленом вверх
         pose.scale(scale, scale, scale);
 
         ResourceLocation skin = p.getSkinTextureLocation();
