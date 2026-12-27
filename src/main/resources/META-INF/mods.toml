@@ -4,9 +4,10 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="legkick"
-version="1.2.0"
+version="1.3.0"
 displayName="Leg Kick"
-description='''Удар ногой: отбрасывает мобов и выбивает двери.'''
+logoFile="logo.png"
+description='''Kick mobs away and kick doors open.'''
 
 [[dependencies.legkick]]
 modId="forge"

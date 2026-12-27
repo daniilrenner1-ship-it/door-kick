@@ -2,6 +2,7 @@ package com.legkick;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -14,10 +15,13 @@ public class Config {
     public static final ForgeConfigSpec.DoubleValue DAMAGE, KNOCKBACK, LIFT, RANGE, HIT_WIDTH, SPRINT_MULT, AIR_MULT, HUNGER;
     public static final ForgeConfigSpec.IntValue COOLDOWN, HIT_DELAY, TARGETS, IRON_HITS, REPAIR_SECONDS;
     public static final ForgeConfigSpec.BooleanValue CLOSE_DOORS, DOUBLE_DOORS, IRON_DESTROY, DOORS, TRAPDOORS, GATES, IRON, CRACK_TOP;
-    // звуки
-    public static final ForgeConfigSpec.ConfigValue<String> SND_MISS, SND_HIT, SND_WOOD, SND_IRON, SND_IRON_BREAK, SND_IRON_CLOSE;
-    public static final ForgeConfigSpec.DoubleValue VOL_MISS, VOL_HIT, VOL_WOOD, VOL_IRON, VOL_IRON_BREAK, VOL_IRON_CLOSE;
-    public static final ForgeConfigSpec.DoubleValue PIT_MISS, PIT_HIT, PIT_WOOD, PIT_IRON, PIT_IRON_BREAK, PIT_IRON_CLOSE;
+    public record Sound(ForgeConfigSpec.ConfigValue<String> id, ForgeConfigSpec.DoubleValue volume,
+                        ForgeConfigSpec.DoubleValue pitch) {}
+    public static final Map<Snd, Sound> SOUNDS = new EnumMap<>(Snd.class);
+    // новое в 1.3
+    public static final ForgeConfigSpec.BooleanValue DOUBLE_IRON, KICK_PLAYERS, CROUCH, IN_AIR, IN_WATER, PARTICLES, GLASS, BODY_LEG;
+    public static final ForgeConfigSpec.IntValue DOUBLE_IRON_HITS, STUN_SECONDS, BOOT_WEAR;
+    public static final ForgeConfigSpec.DoubleValue BOOT_BONUS, SLOWDOWN;
     // внешний вид
     public static final ForgeConfigSpec.DoubleValue FP_X, FP_Y, FP_Z, FP_ANGLE, FP_YAW, FP_ROLL, FP_SCALE, FP_SWING,
             TP_ANGLE, TP_WINDUP, TP_SIDE, TP_SCALE, LEG_LENGTH, SHAKE, LOWER, DOWN_PITCH;
@@ -69,7 +73,7 @@ public class Config {
         IRON_HITS = whole(b, "ironDoorHits", 3, 2, 5);
         REPAIR_SECONDS = whole(b, "repairSeconds", 60, 0, 600);
         CLOSE_DOORS = flag(b, "kickClosesOpenDoors", true);
-        DOUBLE_DOORS = flag(b, "kickBothDoors", false);
+        DOUBLE_DOORS = flag(b, "kickDoubleDoors", true);
         IRON_DESTROY = flag(b, "ironDoorDestroy", false);
         DOORS = flag(b, "kickDoors", true);
         TRAPDOORS = flag(b, "kickTrapdoors", true);
@@ -77,30 +81,28 @@ public class Config {
         IRON = flag(b, "damageIron", true);
         CRACK_TOP = flag(b, "crackOnlyTopHalf", true);
 
-        SND_MISS = text(b, "soundMiss", "minecraft:entity.player.attack.sweep");
-        SND_HIT = text(b, "soundHit", "minecraft:entity.player.attack.knockback");
-        SND_WOOD = text(b, "soundWoodDoor", "minecraft:entity.zombie.break_wooden_door");
-        SND_IRON = text(b, "soundIronDamage", "minecraft:block.anvil.land");
-        SND_IRON_BREAK = text(b, "soundIronBreak", "minecraft:entity.zombie.attack_iron_door");
-        SND_IRON_CLOSE = text(b, "soundIronClose", "minecraft:block.iron_door.close");
-        VOL_IRON_CLOSE = num(b, "volumeIronClose", 1, 0, 2);
-        PIT_IRON_CLOSE = num(b, "pitchIronClose", 1, 0.5, 2);
-        VOL_MISS = num(b, "volumeMiss", 0.8, 0, 2);
-        VOL_HIT = num(b, "volumeHit", 1, 0, 2);
-        VOL_WOOD = num(b, "volumeWoodDoor", 1, 0, 2);
-        VOL_IRON = num(b, "volumeIronDamage", 1, 0, 2);
-        VOL_IRON_BREAK = num(b, "volumeIronBreak", 1, 0, 2);
-        PIT_MISS = num(b, "pitchMiss", 1, 0.5, 2);
-        PIT_HIT = num(b, "pitchHit", 1, 0.5, 2);
-        PIT_WOOD = num(b, "pitchWoodDoor", 1, 0.5, 2);
-        PIT_IRON = num(b, "pitchIronDamage", 1, 0.5, 2);
-        PIT_IRON_BREAK = num(b, "pitchIronBreak", 1, 0.5, 2);
+        for (Snd snd : Snd.values()) {
+            SOUNDS.put(snd, new Sound(text(b, "sound" + snd.key, snd.def),
+                    num(b, "volume" + snd.key, snd.volume, 0, 2),
+                    num(b, "pitch" + snd.key, 1, 0.5, 2)));
+        }
+        DOUBLE_IRON = flag(b, "kickDoubleIronDoors", true);
+        DOUBLE_IRON_HITS = whole(b, "doubleIronDoorHits", 5, 2, 10);
+        KICK_PLAYERS = flag(b, "kickPlayers", true);
+        CROUCH = flag(b, "kickWhileCrouching", true);
+        IN_AIR = flag(b, "kickInAir", true);
+        IN_WATER = flag(b, "kickInWater", true);
+        PARTICLES = flag(b, "particles", true);
+        GLASS = flag(b, "kickBreaksGlass", false);
+        STUN_SECONDS = whole(b, "stunSeconds", 0, 0, 10);
+        BOOT_BONUS = num(b, "bootDamagePerArmorPoint", 0, 0, 3);
+        BOOT_WEAR = whole(b, "bootWearPerHit", 0, 0, 10);
         COMMON_SPEC = b.build();
 
         ForgeConfigSpec.Builder c = new ForgeConfigSpec.Builder();
-        FP_X = num(c, "fpOffsetX", 0, -1, 1);
-        FP_Y = num(c, "fpOffsetY", 0, -1, 1);
-        FP_Z = num(c, "fpOffsetZ", 0.1, -1, 1);
+        FP_X = num(c, "fpOffsetX", 0.06, -1, 1);
+        FP_Y = num(c, "fpOffsetY", -0.24, -1, 1);
+        FP_Z = num(c, "fpOffsetZ", 0.06, -1, 1);
         FP_ANGLE = num(c, "fpAngle", 0, -60, 60);
         FP_YAW = num(c, "fpYaw", 0, -45, 45);
         FP_ROLL = num(c, "fpRoll", 0, -45, 45);
@@ -124,6 +126,8 @@ public class Config {
         PAUSE_BUTTON = flag(c, "pauseMenuButton", true);
         LEG_LENGTH = num(c, "legLength", 1, 0.5, 2);
         PACK_OFF = flag(c, "vanillaModelDuringKick", true);
+        BODY_LEG = flag(c, "animateBodyLegInFirstPerson", true);
+        SLOWDOWN = num(c, "slowdownWhileKicking", 0, 0, 1);
         CLIENT_SPEC = c.build();
     }
 }

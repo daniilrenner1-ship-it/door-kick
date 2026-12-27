@@ -24,7 +24,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> implements KickPo
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void legkick$remember(T entity, float a, float b, float c, float d, float e, CallbackInfo ci) {
-        legkick$time = entity instanceof Player ? ClientKick.pose(entity.getId()) : -1;
+        legkick$time = entity instanceof Player ? ClientKick.bodyPose(entity) : -1;
         PlayerModel<?> model = (PlayerModel<?>) (Object) this;
         legkick$x = model.rightLeg.xRot;
         legkick$y = model.rightLeg.yRot;

@@ -1,0 +1,7 @@
+{
+  "kick_wood": { "sounds": ["legkick:kick_wood"] },
+  "door_burst": { "sounds": ["legkick:door_burst"] },
+  "wood_crack": { "sounds": ["legkick:wood_crack"] },
+  "metal_bang": { "sounds": ["legkick:metal_bang"] },
+  "metal_burst": { "sounds": ["legkick:metal_burst"] }
+}

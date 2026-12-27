@@ -71,6 +71,21 @@ public class ClientKick {
         return time(entityId);
     }
 
+    /** фаза для модели игрока: можно отключить ногу собственного тела в 1 лице (First Person Model) */
+    public static float bodyPose(Entity e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (e == mc.player && !Config.BODY_LEG.get() && mc.options.getCameraType().isFirstPerson()) return -1;
+        return pose(e.getId());
+    }
+
+    @SubscribeEvent
+    public static void slow(MovementInputUpdateEvent e) {
+        float cut = Config.SLOWDOWN.get().floatValue();
+        if (cut <= 0 || time(e.getEntity().getId()) < 0) return;
+        e.getInput().forwardImpulse *= 1 - cut;
+        e.getInput().leftImpulse *= 1 - cut;
+    }
+
     private static boolean hideBecauseLookingDown(LocalPlayer p) {
         int mode = Config.HIDE_DOWN.get();
         boolean on = mode == 1 || (mode == 0 && ModList.get().isLoaded("firstperson"));
@@ -92,7 +107,7 @@ public class ClientKick {
         while (SETTINGS.consumeClick()) mc.setScreen(new SettingsScreen(null));
         while (KICK.consumeClick()) {
             LocalPlayer p = mc.player;
-            if (cooldown > 0 || p.isSpectator() || p.isSleeping()) continue;
+            if (cooldown > 0 || !ServerKick.allowed(p)) continue;
             cooldown = Config.COOLDOWN.get();
             start(p.getId());
             Net.CHANNEL.sendToServer(new Net.Kick());
@@ -164,7 +179,7 @@ public class ClientKick {
     @SubscribeEvent
     public static void pauseButton(ScreenEvent.Init.Post e) {
         if (e.getScreen() instanceof PauseScreen screen && Config.PAUSE_BUTTON.get()) {
-            e.addListener(Button.builder(Component.literal("Удар ногой"),
+            e.addListener(Button.builder(Component.literal(Lang.t("Удар ногой", "Leg Kick")),
                     b -> Minecraft.getInstance().setScreen(new SettingsScreen(screen))).bounds(5, 5, 90, 20).build());
         }
     }
